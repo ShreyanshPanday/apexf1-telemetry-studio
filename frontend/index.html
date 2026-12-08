@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ApexF1 — Live Track Viewer & Telemetry Studio</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <!-- TOP COMMAND BAR -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">F1</div>
+      <div>
+        <div class="brand-title">APEX<span class="accent">F1</span> STUDIO</div>
+        <div class="brand-sub">PIT WALL &amp; FASTF1 TELEMETRY</div>
+      </div>
+    </div>
+
+    <div class="session-controls">
+      <div class="ctrl-group">
+        <label for="sel-year">YEAR</label>
+        <select id="sel-year"></select>
+      </div>
+      <div class="ctrl-group ctrl-gp">
+        <label for="sel-gp">GRAND PRIX / RACE</label>
+        <select id="sel-gp"></select>
+      </div>
+      <div class="ctrl-group">
+        <label for="sel-session">SESSION</label>
+        <select id="sel-session">
+          <option value="Race">Race</option>
+          <option value="Qualifying">Qualifying</option>
+          <option value="Sprint">Sprint</option>
+          <option value="Sprint Qualifying">Sprint Qualifying</option>
+          <option value="FP1">Practice 1</option>
+          <option value="FP2">Practice 2</option>
+          <option value="FP3">Practice 3</option>
+        </select>
+      </div>
+      <button id="btn-load-session" class="btn btn-primary">Load Session</button>
+
+      <div class="ctrl-divider"></div>
+
+      <div class="ctrl-group">
+        <label for="inp-date">FIND BY DATE</label>
+        <div class="date-row">
+          <input type="date" id="inp-date" />
+          <button id="btn-find-date" class="btn btn-ghost" title="Find races on or near this date">Find</button>
+        </div>
+      </div>
+
+      <button id="btn-live-mode" class="btn btn-live" title="Check Live / Latest OpenF1 Timing Feed">
+        <span class="pulse-dot"></span> LIVE FEED
+      </button>
+    </div>
+  </header>
+
+  <!-- NAVIGATION TABS -->
+  <nav class="tabbar">
+    <button class="tab active" data-tab="track">Track &amp; Pit Wall</button>
+    <button class="tab" data-tab="abd">Alpha / Beta / Delta</button>
+    <button class="tab" data-tab="strategy">Tyre Deg &amp; Fuel</button>
+    <button class="tab" data-tab="driver">Driver Passport &amp; Races</button>
+    <button class="tab" data-tab="season">Season, Standings &amp; Pace</button>
+    <div class="tab-status" id="session-banner">Ready — Select a season &amp; race to load FastF1 telemetry</div>
+  </nav>
+
+  <!-- LOADING OVERLAY -->
+  <div id="loading-overlay" class="loading-overlay hidden">
+    <div class="loading-card">
+      <div class="spinner"></div>
+      <div id="loading-title" class="loading-title">Loading FastF1 Telemetry...</div>
+      <div id="loading-sub" class="loading-sub">First-time download of a race session may take 15–40 seconds; cached sessions load instantly.</div>
+    </div>
+  </div>
+
+  <!-- DATE FINDER MODAL -->
+  <div id="date-modal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>Races Matching Date</h3>
+        <button id="btn-close-date-modal" class="btn btn-ghost">&times;</button>
+      </div>
+      <div id="date-results" class="date-results"></div>
+    </div>
+  </div>
+
+  <!-- MAIN CONTENT -->
+  <main class="main-wrap">
+    <!-- TAB 1: TRACK & PIT WALL -->
+    <section id="tab-track" class="tab-panel active">
+      <!-- Flag & Race Status Bar -->
+      <div class="status-strip">
+        <div id="flag-pill" class="flag-pill flag-green">TRACK CLEAR</div>
+        <div class="strip-metric"><span>EVENT</span><strong id="hud-event">—</strong></div>
+        <div class="strip-metric"><span>LAP</span><strong id="hud-lap">0 / 0</strong></div>
+        <div class="strip-metric"><span>ELAPSED</span><strong id="hud-time">00:00:00</strong></div>
+        <div class="strip-metric"><span>AIR</span><strong id="hud-air">—</strong></div>
+        <div class="strip-metric"><span>TRACK</span><strong id="hud-track-temp">—</strong></div>
+        <div class="strip-metric"><span>WIND</span><strong id="hud-wind">—</strong></div>
+        <div class="strip-metric"><span>RAIN</span><strong id="hud-rain">—</strong></div>
+      </div>
+
+      <!-- Replay Transport Controls -->
+      <div class="transport-bar">
+        <div class="transport-buttons">
+          <button id="btn-play" class="btn btn-primary">Play</button>
+          <button id="btn-step-back" class="btn btn-ghost">-10s</button>
+          <button id="btn-step-fwd" class="btn btn-ghost">+10s</button>
+          <select id="sel-speed" title="Playback Speed">
+            <option value="0.5">0.5x</option>
+            <option value="1" selected>1x</option>
+            <option value="2">2x</option>
+            <option value="5">5x</option>
+            <option value="10">10x</option>
+            <option value="20">20x</option>
+            <option value="60">60x</option>
+          </select>
+          <select id="sel-jump-lap" title="Jump to Lap">
+            <option value="">Jump to Lap...</option>
+          </select>
+        </div>
+        <div class="scrubber-wrap">
+          <input type="range" id="replay-scrubber" min="0" max="100" value="0" step="1" />
+          <div id="scrubber-markers" class="scrubber-markers"></div>
+        </div>
+      </div>
+
+      <!-- 3-Column Pit Wall Grid -->
+      <div class="pitwall-grid">
+        <!-- LEFT: Live Timing & Standings Tower -->
+        <div class="panel timing-panel">
+          <div class="panel-header">
+            <h3>Live Timing &amp; Standings</h3>
+            <span class="panel-hint">Click driver to inspect</span>
+          </div>
+          <div class="table-scroll">
+            <table class="timing-table">
+              <thead>
+                <tr>
+                  <th>P</th>
+                  <th>DRV</th>
+                  <th>GAP</th>
+                  <th>INT</th>
+                  <th>TYRE</th>
+                  <th>FUEL*</th>
+                  <th>LAST</th>
+                  <th>S1 / S2 / S3</th>
+                  <th>PTS</th>
+                  <th>PIT</th>
+                </tr>
+              </thead>
+              <tbody id="timing-tbody"></tbody>
+            </table>
+          </div>
+          <div class="panel-footnote">*Fuel remaining is physics/lap-estimated from FIA starting allowance (F1 does not broadcast live fuel mass).</div>
+        </div>
+
+        <!-- CENTER: Live Track Map + Selected Car Engine/Telemetry HUD -->
+        <div class="center-col">
+          <div class="panel track-panel">
+            <div class="panel-header">
+              <h3>Live Circuit Position Map</h3>
+              <div class="track-toggles">
+                <label><input type="checkbox" id="chk-corners" checked /> Corners</label>
+                <label><input type="checkbox" id="chk-drs" checked /> DRS</label>
+                <label><input type="checkbox" id="chk-labels" checked /> Labels</label>
+              </div>
+            </div>
+            <div class="canvas-box track-canvas-box">
+              <canvas id="canvas-track"></canvas>
+            </div>
+          </div>
+
+          <!-- Selected Car Engine & Telemetry HUD -->
+          <div class="panel car-hud-panel">
+            <div class="panel-header">
+              <h3>Engine, Power Unit &amp; Car Telemetry — <span id="hud-drv-title">Select a driver</span></h3>
+              <div class="hud-badges">
+                <select id="sel-hud-driver" class="hud-drv-select" title="Switch inspected driver"></select>
+                <span id="hud-drv-wdc" class="badge-champ">WDC —</span>
+                <span id="hud-drv-wcc" class="badge-champ">WCC —</span>
+                <span id="hud-drv-engine" class="badge-engine">—</span>
+              </div>
+            </div>
+            <div class="car-hud-grid">
+              <div class="hud-stat">
+                <span class="lbl">SPEED</span>
+                <strong id="hud-speed" class="val-cyan">0 <small>km/h</small></strong>
+              </div>
+              <div class="hud-stat">
+                <span class="lbl">RPM</span>
+                <strong id="hud-rpm">0</strong>
+                <div class="bar-track"><div id="bar-rpm" class="bar-fill bar-rpm"></div></div>
+              </div>
+              <div class="hud-stat">
+                <span class="lbl">GEAR</span>
+                <strong id="hud-gear" class="val-amber">N</strong>
+              </div>
+              <div class="hud-stat">
+                <span class="lbl">DRS</span>
+                <strong id="hud-drs">CLOSED</strong>
+              </div>
+              <div class="hud-stat">
+                <span class="lbl">THROTTLE</span>
+                <strong id="hud-thr" class="val-green">0%</strong>
+                <div class="bar-track"><div id="bar-thr" class="bar-fill bar-thr"></div></div>
+              </div>
+              <div class="hud-stat">
+                <span class="lbl">BRAKE</span>
+                <strong id="hud-brk" class="val-red">0%</strong>
+                <div class="bar-track"><div id="bar-brk" class="bar-fill bar-brk"></div></div>
+              </div>
+              <div class="hud-stat">
+                <span class="lbl">TYRE / AGE</span>
+                <strong id="hud-tyre">—</strong>
+              </div>
+              <div class="hud-stat">
+                <span class="lbl">FUEL EST.</span>
+                <strong id="hud-fuel">—</strong>
+                <div class="bar-track"><div id="bar-fuel" class="bar-fill bar-fuel"></div></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Real Race Footage & Full-Race / Live Player -->
+          <div class="panel footage-panel">
+            <div class="panel-header">
+              <h3>Full Race, Live &amp; Official Race Footage</h3>
+              <div class="footage-actions">
+                <label class="btn btn-ghost btn-sm" style="cursor:pointer;">
+                  Load Local Video
+                  <input type="file" id="inp-local-video" accept="video/*" hidden />
+                </label>
+                <a id="lnk-yt-search" href="https://www.youtube.com/@Formula1/streams" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">YouTube Live</a>
+                <a id="lnk-f1tv" href="https://f1tv.formula1.com" target="_blank" rel="noopener" class="btn btn-primary btn-sm">F1 TV Live</a>
+              </div>
+            </div>
+            <div class="footage-toolbar">
+              <input type="text" id="inp-footage-search" placeholder="Search full race, onboard, classic GP (e.g. 2021 Abu Dhabi Full Race)..." />
+              <button id="btn-footage-search" class="btn btn-ghost btn-sm">Search</button>
+              <input type="text" id="inp-stream-url" placeholder="Or paste YouTube / MP4 / WebM URL..." />
+              <button id="btn-load-stream" class="btn btn-ghost btn-sm">Play URL</button>
+            </div>
+            <div class="footage-sync-row">
+              <label class="inline-chk"><input type="checkbox" id="chk-sync-video" /> Sync Local Video to Telemetry Timeline</label>
+              <label class="inline-chk">Offset (s): <input type="number" id="inp-video-offset" value="0" step="1" class="offset-input" /></label>
+              <span class="panel-hint">Official F1TV live broadcasts require F1TV login (DRM); use YouTube full-race archives, stream URLs, or local video files here.</span>
+            </div>
+            <div id="footage-tabs" class="footage-tabs">
+              <span class="panel-hint">Load a session, search above, or paste a video/stream URL to watch full-race &amp; onboard footage alongside live telemetry.</span>
+            </div>
+            <div id="footage-player-wrap" class="footage-player-wrap hidden">
+              <iframe id="footage-iframe" class="footage-media hidden" allowfullscreen allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"></iframe>
+              <video id="footage-local-video" class="footage-media hidden" controls></video>
+            </div>
+          </div>
+        </div>
+
+        <!-- RIGHT: Team Radio + Race Control Messages -->
+        <div class="right-col">
+          <div class="panel radio-panel">
+            <div class="panel-header">
+              <h3>Team Radio Feed</h3>
+              <span id="radio-status" class="panel-hint">OpenF1 Audio</span>
+            </div>
+            <div class="radio-controls">
+              <select id="sel-radio-filter">
+                <option value="ALL">All Drivers</option>
+              </select>
+              <label class="inline-chk"><input type="checkbox" id="chk-sync-radio" checked /> Sync to Replay Time</label>
+            </div>
+            <div id="radio-list" class="feed-list"></div>
+          </div>
+
+          <div class="panel rc-panel">
+            <div class="panel-header">
+              <h3>FIA Race Control</h3>
+              <span class="panel-hint">Flags &amp; Stewards</span>
+            </div>
+            <div id="rc-list" class="feed-list"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- LIVE OPENF1 SNAPSHOT DRAWER (when Live Feed button pressed) -->
+      <div id="live-drawer" class="panel live-drawer hidden">
+        <div class="panel-header">
+          <h3>OpenF1 Live / Latest Session Monitor</h3>
+          <div class="live-drawer-actions">
+            <label class="inline-chk"><input type="checkbox" id="chk-live-auto" /> Auto-Poll (3s)</label>
+            <button id="btn-live-to-track" class="btn btn-primary btn-sm">View Live on Track Map</button>
+            <button id="btn-live-full-replay" class="btn btn-ghost btn-sm">Load Full Session Replay</button>
+            <button id="btn-refresh-live" class="btn btn-ghost btn-sm">Refresh</button>
+            <button id="btn-close-live" class="btn btn-ghost btn-sm">&times; Close</button>
+          </div>
+        </div>
+        <div id="live-content"></div>
+      </div>
+    </section>
+
+    <!-- TAB 2: ALPHA / BETA / DELTA TELEMETRY -->
+    <section id="tab-abd" class="tab-panel">
+      <div class="panel toolbar-panel">
+        <div class="abd-controls">
+          <div class="ctrl-group">
+            <label for="abd-drv-a">DRIVER A</label>
+            <select id="abd-drv-a"></select>
+          </div>
+          <div class="ctrl-group">
+            <label for="abd-lap-a">LAP A</label>
+            <select id="abd-lap-a"><option value="fastest">Fastest Lap</option></select>
+          </div>
+          <div class="ctrl-group">
+            <label for="abd-drv-b">DRIVER B</label>
+            <select id="abd-drv-b"></select>
+          </div>
+          <div class="ctrl-group">
+            <label for="abd-lap-b">LAP B</label>
+            <select id="abd-lap-b"><option value="fastest">Fastest Lap</option></select>
+          </div>
+          <button id="btn-run-abd" class="btn btn-primary">Compare Telemetry</button>
+        </div>
+        <div id="abd-summary" class="abd-summary"></div>
+      </div>
+
+      <div class="abd-grid">
+        <div class="abd-charts-col">
+          <div class="panel chart-panel">
+            <div class="panel-header">
+              <h3>Delta (&Delta;t Time &amp; &Delta;v Speed)</h3>
+              <span class="panel-hint">Positive &Delta;t = Driver A ahead</span>
+            </div>
+            <canvas id="canvas-delta" class="chart-canvas"></canvas>
+          </div>
+
+          <div class="panel chart-panel">
+            <div class="panel-header">
+              <h3>Alpha (&alpha;) — Lateral Cornering Demand &amp; Curvature Angle (&deg;)</h3>
+              <span class="panel-hint">&alpha; = arctan(v &middot; &kappa; &middot; L) from X/Y trajectory</span>
+            </div>
+            <canvas id="canvas-alpha" class="chart-canvas"></canvas>
+          </div>
+
+          <div class="panel chart-panel">
+            <div class="panel-header">
+              <h3>Beta (&beta;) — Longitudinal Load &amp; Friction-Circle Attitude (&deg;)</h3>
+              <span class="panel-hint">+90&deg; Accel | 0&deg; Apex | -45&deg; Trail-Brake | -90&deg; Braking</span>
+            </div>
+            <canvas id="canvas-beta" class="chart-canvas"></canvas>
+          </div>
+
+          <div class="panel chart-panel">
+            <div class="panel-header">
+              <h3>Speed (km/h) &amp; Engine RPM / Gear</h3>
+              <span class="panel-hint">Synchronized hover cursor</span>
+            </div>
+            <canvas id="canvas-speed" class="chart-canvas"></canvas>
+          </div>
+
+          <div class="panel chart-panel">
+            <div class="panel-header">
+              <h3>Throttle (%) &amp; Brake (%)</h3>
+              <span class="panel-hint">Pedal application comparison</span>
+            </div>
+            <canvas id="canvas-pedals" class="chart-canvas"></canvas>
+          </div>
+        </div>
+
+        <div class="abd-side-col">
+          <div class="panel">
+            <div class="panel-header">
+              <h3>Track Dominance (18 Mini-Sectors)</h3>
+              <span class="panel-hint">Colored by faster driver</span>
+            </div>
+            <div class="canvas-box square-box">
+              <canvas id="canvas-dominance"></canvas>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-header">
+              <h3>G-G Friction Circle (Lat G vs Long G)</h3>
+              <span class="panel-hint">Grip envelope</span>
+            </div>
+            <div class="canvas-box square-box">
+              <canvas id="canvas-gg"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: TYRE DEGRADATION & FUEL STRATEGY -->
+    <section id="tab-strategy" class="tab-panel">
+      <div class="strategy-grid">
+        <div class="panel full-span">
+          <div class="panel-header">
+            <h3>Tyre Stint Strategy &amp; Pit Window Timeline</h3>
+            <span class="panel-hint">Compound, stint length &amp; degradation slope (s/lap)</span>
+          </div>
+          <div id="stint-gantt" class="stint-gantt"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <h3>Fuel-Corrected Tyre Degradation Curves</h3>
+            <div class="ctrl-inline">
+              <select id="deg-drv-filter">
+                <option value="TOP5">Top 5 Finishers</option>
+                <option value="ALL">All Drivers</option>
+              </select>
+            </div>
+          </div>
+          <canvas id="canvas-deg" class="chart-canvas tall-chart"></canvas>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <h3>Estimated Fuel Load &amp; Burn Projection (kg)</h3>
+            <span class="panel-hint">Accounts for SC/VSC fuel saving</span>
+          </div>
+          <canvas id="canvas-fuel-chart" class="chart-canvas tall-chart"></canvas>
+        </div>
+
+        <div class="panel full-span">
+          <div class="panel-header">
+            <h3>Live Gap to Leader Evolution (Top 10)</h3>
+            <span class="panel-hint">Undercut / Overcut &amp; Safety Car compression</span>
+          </div>
+          <canvas id="canvas-intervals" class="chart-canvas tall-chart"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: DRIVER PASSPORT & RACE FINDER -->
+    <section id="tab-driver" class="tab-panel">
+      <div class="panel toolbar-panel">
+        <div class="driver-search-bar">
+          <div class="ctrl-group grow">
+            <label for="inp-driver-search">SEARCH ANY F1 DRIVER IN HISTORY</label>
+            <input type="text" id="inp-driver-search" placeholder="e.g. Verstappen, Hamilton, Leclerc, Alonso, Senna, Schumacher..." />
+          </div>
+          <div class="ctrl-group">
+            <label for="sel-driver-year">OR FILTER BY SEASON</label>
+            <select id="sel-driver-year">
+              <option value="">All Seasons</option>
+            </select>
+          </div>
+          <button id="btn-search-driver" class="btn btn-primary">Search Drivers</button>
+        </div>
+        <div id="driver-chips" class="driver-chips"></div>
+      </div>
+
+      <div id="driver-passport-body" class="driver-passport hidden">
+        <div class="panel driver-bio-card">
+          <div class="bio-left">
+            <div id="drv-code-badge" class="drv-big-code">VER</div>
+            <div>
+              <h2 id="drv-full-name">—</h2>
+              <div id="drv-meta-sub" class="drv-meta-sub">—</div>
+            </div>
+          </div>
+          <div id="drv-career-stats" class="career-stats-grid"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <h3>Complete Grand Prix History (<span id="drv-race-count">0</span> Races)</h3>
+            <div class="driver-race-filters">
+              <select id="drv-filter-year"><option value="ALL">All Years</option></select>
+              <select id="drv-filter-result">
+                <option value="ALL">All Results</option>
+                <option value="WINS">Wins Only</option>
+                <option value="PODIUMS">Podiums</option>
+                <option value="REPLAYABLE">Telemetry Available (2018+)</option>
+              </select>
+            </div>
+          </div>
+          <div class="table-scroll tall-table">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>YEAR</th>
+                  <th>RND</th>
+                  <th>DATE</th>
+                  <th>GRAND PRIX</th>
+                  <th>CIRCUIT</th>
+                  <th>CONSTRUCTOR</th>
+                  <th>GRID</th>
+                  <th>POS</th>
+                  <th>PTS</th>
+                  <th>STATUS</th>
+                  <th>ACTION</th>
+                </tr>
+              </thead>
+              <tbody id="drv-races-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 5: SEASON, STANDINGS & PACE -->
+    <section id="tab-season" class="tab-panel">
+      <div class="panel toolbar-panel">
+        <div class="champ-toolbar">
+          <div class="ctrl-group">
+            <label for="sel-champ-year">CHAMPIONSHIP YEAR (1950–2026)</label>
+            <select id="sel-champ-year"></select>
+          </div>
+          <div class="ctrl-group">
+            <label for="sel-champ-round">ROUND / CHECKPOINT</label>
+            <select id="sel-champ-round"><option value="">Final / Current Standings</option></select>
+          </div>
+          <button id="btn-load-champ" class="btn btn-primary">View Standings</button>
+          <button id="btn-current-champ" class="btn btn-ghost">Current 2026 Championship</button>
+          <div id="champ-summary-bar" class="champ-summary-bar"></div>
+        </div>
+      </div>
+
+      <div class="season-grid">
+        <div class="panel">
+          <div class="panel-header">
+            <h3>World Drivers' Championship (<span id="wdc-year">—</span>)</h3>
+            <span class="panel-hint">Click driver for career races</span>
+          </div>
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead><tr><th>POS</th><th>DRIVER</th><th>TEAM</th><th>WINS</th><th>PTS</th></tr></thead>
+              <tbody id="wdc-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <h3>World Constructors' Championship (<span id="wcc-year">—</span>)</h3>
+            <span id="wcc-note" class="panel-hint"></span>
+          </div>
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead><tr><th>POS</th><th>CONSTRUCTOR</th><th>WINS</th><th>PTS</th></tr></thead>
+              <tbody id="wcc-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <h3>Speed Trap Leaderboard (Current Session)</h3>
+          </div>
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead><tr><th>DRV</th><th>TEAM</th><th>SPEED TRAP</th><th>FINISH LINE</th><th>INT 1</th><th>INT 2</th></tr></thead>
+              <tbody id="speedtrap-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <h3>Clean Lap Pace Distribution (Box Plot)</h3>
+            <span class="panel-hint">Consistency &amp; Median Pace</span>
+          </div>
+          <canvas id="canvas-pace-box" class="chart-canvas tall-chart"></canvas>
+        </div>
+
+        <div class="panel full-span">
+          <div class="panel-header">
+            <h3>Season Race Calendar (<span id="cal-year">—</span>)</h3>
+            <span class="panel-hint">Click any Grand Prix to load into Track Viewer</span>
+          </div>
+          <div id="calendar-grid" class="calendar-grid"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/charts.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>
