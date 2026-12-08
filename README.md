@@ -141,8 +141,8 @@ This entire application—backend data pipelines, physics calculations, canvas r
 
 ### Installation & Launch
 ```powershell
-git clone <your-repo-url>
-cd F1
+git clone https://github.com/ShreyanshPanday/apexf1-telemetry-studio.git
+cd apexf1-telemetry-studio
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe run.py
